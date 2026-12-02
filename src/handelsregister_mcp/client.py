@@ -9,6 +9,11 @@ a multi-step form flow:
     3. POST form (keywords + options [+ filters])     -> renders the results grid (`ergebnissForm`)
     4. POST ergebnissForm (document command link)     -> streams the requested document
 
+The register announcements (Registerbekanntmachungen) have their own flow: the
+`naviForm` link `bekanntmachungenLink` opens `bekanntMachungenForm`, whose filter
+button renders the hits in place, and one hit is opened by an ajax post that
+redirects to the announcement page.
+
 `mechanize` is used because it parses every hidden field (including
 `javax.faces.ViewState`) out of the rendered form and resubmits them
 automatically — which is exactly what JSF requires.
@@ -23,6 +28,7 @@ import os
 import re
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode, urljoin
 
@@ -30,7 +36,12 @@ import mechanize
 from bs4 import BeautifulSoup
 
 from .ocr import ocr_available, ocr_pdf
-from .parsers import parse_register_extract, parse_xjustiz_si
+from .parsers import (
+    parse_announcement_detail,
+    parse_announcement_list,
+    parse_register_extract,
+    parse_xjustiz_si,
+)
 
 BASE_URL = "https://www.handelsregister.de"
 
@@ -44,6 +55,15 @@ KEYWORD_OPTIONS = {
     "all": "1",    # entries containing all keywords
     "min": "2",    # entries containing at least one keyword
     "exact": "3",  # entries matching the exact company name
+}
+
+# announcement category -> portal value of the `kategorie_input` select
+ANNOUNCEMENT_CATEGORIES = {
+    "deletion_notice": "1",     # Löschungsankündigung
+    "transformation": "2",      # Registerbekanntmachung nach dem Umwandlungsgesetz
+    "new_documents": "3",       # Einreichung neuer Dokumente
+    "other": "4",               # Sonstige Registerbekanntmachung
+    "special_register": "5",    # Sonderregisterbekanntmachung ohne Bezug zum elektr. Register
 }
 
 # document/extract types offered per result row
@@ -100,6 +120,10 @@ class HandelsregisterClient:
         # portal validation/info messages from the last search (e.g. "min keyword
         # mode requires an additional filter"), surfaced when there are no results
         self.messages: list[str] = []
+        # announcement index -> {"datum", "id"} for opening an announcement, plus the
+        # id of the portal's remote command that does it (from the last announcement search)
+        self._announcement_refs: dict[int, dict[str, str]] = {}
+        self._announcement_source: str | None = None
 
     # ------------------------------------------------------------------ search
 
@@ -390,6 +414,158 @@ class HandelsregisterClient:
             result["text"] = data.decode("utf-8", errors="replace")
             result["text_source"] = "text-layer"
         return result
+
+    # ------------------------------------------------- register announcements
+
+    def search_announcements(
+        self,
+        date_from: date,
+        date_to: date,
+        *,
+        state: str | None = None,
+        court: str | None = None,
+        seat: str | None = None,
+        category: str | None = None,
+    ) -> list[dict]:
+        """Search the register announcements (Registerbekanntmachungen) and return the hits.
+
+        `state` is the portal's state code ("BY", "BW", ...), `court` the register court
+        exactly as the portal names it ("Augsburg", "Kempten (Allgäu)"), `category` one of
+        ANNOUNCEMENT_CATEGORIES. The portal lists every hit of the range on one page (no
+        paging) and keeps announcements for 8 weeks only. If it rejects the input, the
+        result is empty and `self.messages` holds its validation messages.
+        """
+        if category is not None and category not in ANNOUNCEMENT_CATEGORIES:
+            raise ValueError(f"category must be one of {sorted(ANNOUNCEMENT_CATEGORIES)}")
+
+        self.browser.open(BASE_URL, timeout=20)
+
+        # Open the announcements search via the navigation form.
+        self.browser.select_form(name="naviForm")
+        self.browser.form.new_control(
+            "hidden", "naviForm:bekanntmachungenLink",
+            {"value": "naviForm:bekanntmachungenLink"},
+        )
+        self.browser.form.new_control("hidden", "target", {"value": "bekanntmachungenLink"})
+        self.browser.submit()
+
+        self._fill_announcement_form(date_from, date_to, state, court, seat, category)
+        response = self.browser.submit(name="bekanntMachungenForm:rrbSuche")
+        self._results_html = response.read().decode("utf-8", errors="replace")
+        return self._parse_announcements(self._results_html)
+
+    def _fill_announcement_form(
+        self, date_from: date, date_to: date, state, court, seat, category
+    ) -> None:
+        form = "bekanntMachungenForm:"
+        self.browser.select_form(name="bekanntMachungenForm")
+        # The date format follows the portal language (dd.MM.yyyy or dd/MM/yyyy); the
+        # input's placeholder states it.
+        placeholder = self.browser.find_control(form + "datum_von_input").attrs.get(
+            "placeholder", "dd.MM.yyyy"
+        )
+        date_format = placeholder.replace("dd", "%d").replace("MM", "%m").replace("yyyy", "%Y")
+        self.browser[form + "datum_von_input"] = date_from.strftime(date_format)
+        self.browser[form + "datum_bis_input"] = date_to.strftime(date_format)
+        self._select_option(form + "land_input", state, "state")
+        self._select_option(form + "registergericht_input", court, "court")
+        if seat:
+            self.browser[form + "sitz"] = seat
+        if category:
+            self._select_option(
+                form + "kategorie_input", ANNOUNCEMENT_CATEGORIES[category], "category"
+            )
+
+    def _select_option(self, control_name: str, value: str | None, label: str) -> None:
+        if not value:
+            return
+        try:
+            self.browser[control_name] = [value]
+        except mechanize.ItemNotFoundError:
+            offered = [item.name for item in self.browser.find_control(control_name).items
+                       if item.name]
+            raise ValueError(
+                f"{label} {value!r} is not offered by the portal. Offered values: {offered}"
+            ) from None
+
+    def _parse_announcements(self, html: str) -> list[dict]:
+        soup = BeautifulSoup(html, "html.parser")
+        self.messages = _extract_messages(soup)
+        self._announcement_refs = {}
+        # On invalid input the portal re-renders the previous (unfiltered) list next to
+        # its error messages. That list is not a result, so report it as empty.
+        if soup.select(".ui-message-error-detail, .ui-messages-error-detail"):
+            return []
+        try:
+            rows, refs = parse_announcement_list(soup)
+        except ValueError as exc:
+            raise RegisterError(
+                f"Could not parse the announcement results — the portal markup may have "
+                f"changed ({exc})."
+            ) from exc
+        # The portal's remote command that opens an announcement; its id is generated.
+        source = re.search(
+            r'remoteBekanntmachung\s*=\s*function\(\)\s*\{PrimeFaces\.ab\(\{s:"([^"]+)"', html
+        )
+        self._announcement_refs = refs
+        self._announcement_source = source.group(1) if source else None
+        return rows
+
+    def fetch_announcement(self, index: int) -> dict:
+        """Open the text of an announcement from the last `search_announcements()` hits.
+
+        Must be called on the same client instance (it reuses the live JSF session and
+        ViewState). Returns entry_date, company, legal_form, seat, the announcement
+        `text` and the `content_type` the portal served it with.
+        """
+        ref = self._announcement_refs.get(index)
+        if ref is None or not self._announcement_source:
+            raise RegisterError(
+                f"No announcement {index} in the last search. Run search_announcements() "
+                f"first and pick a valid index."
+            )
+
+        # Replay the portal's own ajax call for a hit: it posts the filter form plus the
+        # hit's date and id, and answers with a redirect to the announcement page.
+        self.browser.select_form(name="bekanntMachungenForm")
+        buttons = {c.name for c in self.browser.form.controls if c.type in ("submit", "image")}
+        fields = [(k, v) for k, v in self.browser.form.click_pairs() if k not in buttons]
+        source = self._announcement_source
+        params = [
+            ("javax.faces.partial.ajax", "true"), ("javax.faces.source", source),
+            ("javax.faces.partial.execute", "bekanntMachungenForm"),
+            ("javax.faces.partial.render", "bekanntMachungenForm"),
+            (source, source), ("datum", ref["datum"]), ("id", ref["id"]),
+            *fields,
+        ]
+        req = mechanize.Request(
+            urljoin(self.browser.geturl(), self.browser.form.action),
+            data=urlencode(params).encode("utf-8"),
+            headers={"Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest",
+                     "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
+        )
+        reply = self.browser.open(req).read().decode("utf-8", errors="replace")
+        redirect = re.search(r'<redirect url="([^"]+)"', reply)
+        if redirect is None:
+            raise RegisterError(
+                "The portal did not redirect to the announcement page — the markup may "
+                "have changed."
+            )
+        target = urljoin(self.browser.geturl(), redirect.group(1))
+        if not target.startswith(BASE_URL + "/"):
+            raise RegisterError(f"Unexpected redirect target from the portal: {target}")
+
+        response = self.browser.open(target)
+        content_type = response.info().get("Content-Type", "")
+        html = response.read().decode("utf-8", errors="replace")
+        try:
+            detail = parse_announcement_detail(html)
+        except ValueError as exc:
+            raise RegisterError(
+                f"Could not parse the announcement page — the portal markup may have "
+                f"changed ({exc})."
+            ) from exc
+        return {**detail, "content_type": content_type or "text/html"}
 
     # ----------------------------------------------------------------- parsing
 

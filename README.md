@@ -31,6 +31,7 @@ That gap is exactly why MCP servers need to exist. An LLM agent can reason brill
 - 🧬 **Structured XJustiz data** (SI) — the machine-readable register payload, parsed.
 - 👥 **Shareholders as a table** — finds and downloads the filed Gesellschafterliste and extracts `{shareholder, type, city, register, date_of_birth, shares, nominal_total_eur, percent}`. Handles complex, multi-page, **bilingual** cap tables.
 - 🗂️ **Filed-document register** — list everything on file (shareholder lists, articles of association, annual accounts, …) and download any of it.
+- 📣 **Register announcements** — search the Registerbekanntmachungen (mergers, demergers and changes of legal form under the Transformation Act, deletion notices, …) by date, state, court, seat and category, and read an announcement's text.
 - 🧾 **OCR fallback** — scanned/image-only PDFs are run through Tesseract so text still comes out.
 - ⏱️ **Polite by design** — a shared 60 req/hour limiter, on-disk caching, descriptive User-Agent.
 - 🧱 **Fully deterministic** — no LLM lives inside the server (see [Design](#design-a-deterministic-tool)).
@@ -104,6 +105,8 @@ Every tool returns **structured data** — search rows, parsed company fields, a
 | `list_filed_documents(company)` | List everything filed in the DK register, grouped by category, with dates. |
 | `fetch_filed_document(company, category, which="latest")` | Download any filed document by category (+ shareholder table for share lists). |
 | `fetch_document(keywords, document_type="AD", ...)` | Download a register extract. `AD`/`CD`/`HD` → company fields + management table; `SI` → XJustiz data. |
+| `search_announcements(date_from, date_to, state=None, court=None, seat=None, category=None, max_results=100)` | Search the **Registerbekanntmachungen** (register announcements, kept by the portal for 8 weeks). Dates are ISO `YYYY-MM-DD`, at most 62 days apart. `category` ∈ `deletion_notice` \| `transformation` \| `new_documents` \| `other` \| `special_register`. Costs 1 request slot. |
+| `fetch_announcement(date_from, date_to, index, state=None, court=None, seat=None, category=None)` | Text of one announcement: reruns the same search and opens hit `index`. Costs 2 request slots. |
 | `rate_limit_status()` | Remaining requests in the current hour. |
 
 **Document types:** `AD` current extract · `CD` chronological extract · `HD` historical extract · `SI` structured XML (XJustiz) · `VÖ` announcements · `UT` holder data. (`DK`, the filed-documents register, is reached via `list_filed_documents` / `get_shareholders` / `fetch_filed_document`.)
@@ -127,6 +130,32 @@ Every tool returns **structured data** — search rows, parsed company fields, a
   ]
 }
 ```
+
+### Example: `search_announcements`
+
+```jsonc
+// search_announcements("2026-11-04", "2026-12-02", court="Augsburg", category="transformation")
+{
+  "query": { "date_from": "2026-11-04", "date_to": "2026-12-02", "state": null,
+             "court": "Augsburg", "seat": null, "category": "transformation" },
+  "count": 15,
+  "truncated": false,
+  "announcements": [
+    { "index": 0, "date": "2026-11-28", "court": "Augsburg", "register_number": "HRB 12345",
+      "company": "Muster GmbH", "seat": "Musterstadt", "category": "transformation",
+      "title": "Cancellation announcement under the Transformation Act" }
+    // …
+  ],
+  "messages": []
+}
+```
+
+`fetch_announcement("2026-11-04", "2026-12-02", 0, court="Augsburg", category="transformation")` then returns that announcement's header fields plus `entry_date`, `legal_form`, `text` and `content_type`. Notes:
+
+- `court` must be spelled exactly as the portal does (`"Augsburg"`, `"Kempten (Allgäu)"`, `"Berlin (Charlottenburg)"`); an unknown name returns an error listing the offered names. `state` is the portal's code (`"BY"`, `"BW"`, …). If the portal rejects the input, `count` is `0` and `messages` carries its validation message.
+- The portal returns all hits of a search on one page, so an unfiltered 8-week search is large (thousands of hits). Filter by court and category.
+- `index` is the position in the portal's current result: pass the same filters to `fetch_announcement` as to the search.
+- **Rate-limit cost:** `search_announcements` uses 1 request slot (about 5 HTTP requests to the portal); `fetch_announcement` uses 2 (about 7 HTTP requests).
 
 ### Fuzzy name resolution
 
@@ -175,7 +204,7 @@ print(doc["structured"]["management"])
 src/handelsregister_mcp/
 ├── server.py      # MCP tools (FastMCP)
 ├── client.py      # the JSF/PrimeFaces portal client (search + documents)
-├── parsers.py     # register extract, XJustiz SI, shareholder-list parsing
+├── parsers.py     # register extract, XJustiz SI, shareholder-list, announcement parsing
 ├── ocr.py         # optional Tesseract OCR fallback
 └── ratelimit.py   # shared 60/hour limiter
 ```
@@ -184,6 +213,7 @@ src/handelsregister_mcp/
 
 - **Scanned tables**: OCR recovers *text* but not table *structure* — those parse low-confidence and return `raw_text` for the caller. Coordinate-based OCR table reconstruction (Tesseract TSV) is a possible future improvement.
 - **Pagination**: fuzzy suggestions are drawn from the first results page; a very common partial query may miss a match that sits on a later page.
+- **Announcements**: the portal keeps announcements for 8 weeks only and shows its labels in the session language (English here); the text of an announcement is served as HTML and is not parsed further. Announcements the portal marks as deleted ("Bekanntmachung gelöscht") are listed but their page layout has not been checked.
 - **Portal markup drift**: the document-register flow depends on the live HTML; if the portal changes, parsing may need a tweak. PRs welcome.
 
 ## Contributing

@@ -7,6 +7,8 @@ return tables instead of raw text:
     parse_register_extract(text)   AD/CD/HD print -> company fields + management table
     parse_xjustiz_si(xml)          SI XJustiz XML  -> company fields + parties table
     parse_gesellschafterliste(text)  shareholder-list PDF -> shareholders table
+    parse_announcement_list(html)    Registerbekanntmachungen results -> announcement rows
+    parse_announcement_detail(html)  one announcement page -> header fields + text
 
 `to_markdown_table` / `company_to_markdown` render any of these as inline tables.
 """
@@ -15,6 +17,8 @@ from __future__ import annotations
 
 import re
 from xml.etree import ElementTree as ET
+
+from bs4 import BeautifulSoup
 
 # ----------------------------------------------------------------- helpers
 
@@ -580,3 +584,131 @@ def company_to_markdown(company: dict) -> str:
             company["management"], ["name", "date_of_birth", "city"]
         )
     return out
+
+
+# ------------------------------------------------- register announcements (RRB)
+
+# The portal renders its labels in the session language (the client sends an English
+# Accept-Language header), so the category label is matched in English and German.
+# Order matters: the Transformation Act category also contains "cancellation".
+_ANNOUNCEMENT_CATEGORY_PATTERNS = (
+    ("transformation", r"umwandlung|transformation"),
+    ("deletion_notice", r"l[öo]schung|cancellation"),
+    ("new_documents", r"dokument|documents"),
+    ("special_register", r"sonderregister|special register"),
+    ("other", r"sonstige|other"),
+)
+
+_ANNOUNCEMENT_FIRE_RE = re.compile(r"fireBekanntmachung\d+\('([^']*)',\s*'(\d+)'\)")
+_ANNOUNCEMENT_COURT_RE = re.compile(
+    r"^(?P<state>.+?)\s+(?:District court|Amtsgericht)\s+(?P<court>.+?)"
+    r"(?:\s+(?P<register>(?:HRA|HRB|GnR|PR|VR|GsR)\s*\d+(?:\s+[A-Z]{1,2})?)(?:\s+.*)?)?$"
+)
+_PORTAL_DATE_RE = re.compile(r"(\d{2})[./](\d{2})[./](\d{4})")
+
+
+def _portal_date_to_iso(raw: str) -> str | None:
+    """'28/11/2026' or '28.11.2026' (the format follows the portal language) -> '2026-11-28'."""
+    m = _PORTAL_DATE_RE.search(raw or "")
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+
+def _announcement_category(label: str) -> str | None:
+    """Map the portal's category label to one of our category keys (None if unknown)."""
+    for key, pattern in _ANNOUNCEMENT_CATEGORY_PATTERNS:
+        if re.search(pattern, label or "", re.IGNORECASE):
+            return key
+    return None
+
+
+def _parse_announcement_label(lines: list[str]) -> dict:
+    """Split the label lines of one hit into title, court, register number, company, seat.
+
+    Layout: [deletion marker,] category, "<state> District court <court> <register number>",
+    ["<file number>" for special register announcements,] "<company> – <seat>".
+    """
+    # Anchor on the court line (the lines around it vary), else assume the plain layout.
+    court_at = next((i for i, ln in enumerate(lines) if _ANNOUNCEMENT_COURT_RE.match(ln)),
+                    len(lines) - 2)
+    title, court, register = lines[court_at - 1], lines[court_at], None
+    m = _ANNOUNCEMENT_COURT_RE.match(court)
+    if m:
+        court = m.group("court")
+        register = re.sub(r"\s+", " ", m.group("register")) if m.group("register") else None
+    if register is None and court_at + 2 < len(lines):
+        register = " ".join(lines[court_at + 1:-1])  # special register: the file number
+    company, _, seat = lines[-1].rpartition(" – ")
+    if not company:  # no separator: the whole line is the company name
+        company, seat = seat, None
+    return {"court": court, "register_number": register, "company": company,
+            "seat": seat or None, "category": _announcement_category(title), "title": title}
+
+
+def parse_announcement_list(
+    html: str | BeautifulSoup,
+) -> tuple[list[dict], dict[int, dict[str, str]]]:
+    """Parse the Registerbekanntmachungen results list.
+
+    Returns (rows, refs). `rows` are {index, date, court, register_number, company,
+    seat, category, title}; `refs[index]` is the {datum, id} pair the portal needs to
+    open that announcement. Raises ValueError if the page has no results list at all,
+    so that "no hits" (an empty list) is never confused with "markup not recognised".
+    Accepts HTML text or an already parsed page.
+    """
+    soup = html if isinstance(html, BeautifulSoup) else BeautifulSoup(html, "html.parser")
+    data = soup.find("dl", id="bekanntMachungenForm:datalistId_list")
+    if data is None:
+        raise ValueError("announcement results list not found in the page")
+
+    rows: list[dict] = []
+    refs: dict[int, dict[str, str]] = {}
+    # The list is a flat <dl>: one <dt> (the date) per calendar day of the range, each
+    # followed by a <dd> holding that day's announcements. Days without hits are empty.
+    for day in data.find_all("dt", recursive=False):
+        date_el = day.find("span")
+        group = day.find_next_sibling("dd")
+        if date_el is None or group is None:
+            continue
+        date = _portal_date_to_iso(date_el.get_text(strip=True))
+        if date is None:
+            raise ValueError(f"unrecognised announcement date {date_el.get_text(strip=True)!r}")
+        for link in group.find_all("a", class_="ui-commandlink"):
+            fire = _ANNOUNCEMENT_FIRE_RE.search(link.get("onclick", ""))
+            label = link.find("label")
+            if fire is None or label is None:
+                raise ValueError("announcement link without portal reference")
+            # One line per <br/>-separated part of the label (see _parse_announcement_label).
+            lines = [ln.strip() for ln in label.get_text("\n").split("\n") if ln.strip()]
+            fields = dict.fromkeys(
+                ("court", "register_number", "company", "seat", "category", "title"))
+            if len(lines) >= 3:
+                fields = _parse_announcement_label(lines)
+            index = len(rows)
+            rows.append({"index": index, "date": date, **fields})
+            refs[index] = {"datum": fire.group(1), "id": fire.group(2)}
+    return rows, refs
+
+
+def parse_announcement_detail(html: str) -> dict:
+    """Parse the single-announcement page into {entry_date, company, legal_form, seat, text}.
+
+    The page is a run of plain labels without stable ids. The entry date is the one
+    label holding only a date; company, legal form, seat and the announcement text
+    follow it, after a "(Entry date)" caption. Raises ValueError on any other layout.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    panel = soup.find(id="rrbPanel_content")
+    if panel is None:
+        raise ValueError("announcement panel not found in the page")
+    labels = [_clean(el.get_text("\n")) for el in panel.find_all("label")]
+    labels = [text for text in labels if text]
+    start = next((i for i, text in enumerate(labels) if _PORTAL_DATE_RE.fullmatch(text)), None)
+    if start is None or len(labels) < start + 5 or not labels[start + 1].startswith("("):
+        raise ValueError("unexpected layout of the announcement page")
+    return {
+        "entry_date": _portal_date_to_iso(labels[start]),
+        "company": labels[start + 2],
+        "legal_form": labels[start + 3],
+        "seat": labels[start + 4],
+        "text": "\n".join(labels[start + 5:]),
+    }

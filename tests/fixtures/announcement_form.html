@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Register announcements</title></head>
+<body>
+<!-- Synthetic fixture: the markup structure of the portal's announcements page, trimmed
+     to what the client and parser need. Companies, places and register numbers are invented. -->
+<form id="naviForm" name="naviForm" method="post" action="/rp_web/welcome.xhtml">
+<input type="hidden" name="naviForm" value="naviForm" />
+</form>
+<form action="/rp_web/bekanntmachungen/welcome.xhtml" enctype="application/x-www-form-urlencoded" id="bekanntMachungenForm" method="post" name="bekanntMachungenForm">
+<input name="bekanntMachungenForm" type="hidden" value="bekanntMachungenForm"/>
+<input autocomplete="off" id="j_id1:javax.faces.ViewState:4" name="javax.faces.ViewState" type="hidden" value="-1000000000000000001:2000000000000000002"/>
+<div class="ui-panelgrid ui-widget" id="bekanntMachungenForm:j_idt153">
+<span class="ui-calendar" id="bekanntMachungenForm:datum_von"><input class="ui-inputfield ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:datum_von_input" lang="en" maxlength="10" name="bekanntMachungenForm:datum_von_input" placeholder="dd/MM/yyyy" title="Date from" type="text" value="07/10/2026"/></span>
+<span class="ui-calendar" id="bekanntMachungenForm:datum_bis"><input class="ui-inputfield ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:datum_bis_input" lang="en" maxlength="10" name="bekanntMachungenForm:datum_bis_input" placeholder="dd/MM/yyyy" title="Date until" type="text" value="02/12/2026"/></span>
+<div aria-expanded="false" class="ui-selectonemenu ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:land" role="combobox" title="Federal states:">
+<div class="ui-helper-hidden-accessible"><input autocomplete="off" id="bekanntMachungenForm:land_focus" name="bekanntMachungenForm:land_focus" type="text"/></div>
+<div class="ui-helper-hidden-accessible"><select id="bekanntMachungenForm:land_input" name="bekanntMachungenForm:land_input" tabindex="-1" aria-hidden="true">
+<option value="" selected="selected">all</option>
+<option value="BW" data-escape="true">Baden-Württemberg</option>
+<option value="BY" data-escape="true">Bavaria</option>
+<option value="BE" data-escape="true">Berlin</option>
+</select></div>
+</div>
+<div aria-expanded="false" class="ui-selectonemenu ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:registergericht" role="combobox" title="Register court:">
+<div class="ui-helper-hidden-accessible"><input autocomplete="off" id="bekanntMachungenForm:registergericht_focus" name="bekanntMachungenForm:registergericht_focus" type="text"/></div>
+<div class="ui-helper-hidden-accessible"><select id="bekanntMachungenForm:registergericht_input" name="bekanntMachungenForm:registergericht_input" tabindex="-1" aria-hidden="true">
+<option value="" selected="selected">all</option>
+<option value="Augsburg" data-escape="true">Augsburg</option>
+<option value="Kempten (Allgäu)" data-escape="true">Kempten (Allgäu)</option>
+<option value="Memmingen" data-escape="true">Memmingen</option>
+</select></div>
+<input class="ui-selectonemenu-filter ui-inputfield ui-inputtext ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:registergericht_filter" name="bekanntMachungenForm:registergericht_filter" type="text" autocomplete="off"/>
+</div>
+<input id="bekanntMachungenForm:sitz" name="bekanntMachungenForm:sitz" type="text" class="ui-inputfield ui-inputtext ui-widget ui-state-default ui-corner-all" title="Sitz" />
+<div aria-expanded="false" class="ui-selectonemenu ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:kategorie" role="combobox" title="Category:">
+<div class="ui-helper-hidden-accessible"><input autocomplete="off" id="bekanntMachungenForm:kategorie_focus" name="bekanntMachungenForm:kategorie_focus" type="text"/></div>
+<div class="ui-helper-hidden-accessible"><select id="bekanntMachungenForm:kategorie_input" name="bekanntMachungenForm:kategorie_input" tabindex="-1" aria-hidden="true">
+<option value="" selected="selected">all</option>
+<option value="1" data-escape="true">Cancellation announcement</option>
+<option value="2" data-escape="true">Cancellation announcement under the Transformation Act</option>
+<option value="3" data-escape="true">Submission of new documents</option>
+<option value="4" data-escape="true">Other register publications</option>
+<option value="5" data-escape="true">Special register announcements WITHOUT relation to the electronic register</option>
+</select></div>
+<input class="ui-selectonemenu-filter ui-inputfield ui-inputtext ui-widget ui-state-default ui-corner-all" id="bekanntMachungenForm:kategorie_filter" name="bekanntMachungenForm:kategorie_filter" type="text" autocomplete="off"/>
+</div>
+<button id="bekanntMachungenForm:rrbSuche" name="bekanntMachungenForm:rrbSuche" class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only" onclick="PrimeFaces.ab({s:&quot;bekanntMachungenForm:rrbSuche&quot;,f:&quot;bekanntMachungenForm&quot;,u:&quot;bekanntMachungenForm&quot;});return false;" type="submit"><span class="ui-button-text ui-c">Filter</span></button>
+<button id="bekanntMachungenForm:rrbloeschen" name="bekanntMachungenForm:rrbloeschen" class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only" type="submit"><span class="ui-button-text ui-c">Delete filter</span></button>
+</div>
+<div class="ui-datalist ui-widget" id="bekanntMachungenForm:datalistId"><div class="ui-datalist-header ui-widget-header ui-corner-top">
+            Register announcements
+        </div><div class="ui-datalist-content ui-widget-content" id="bekanntMachungenForm:datalistId_content"><dl class="ui-datalist-data" id="bekanntMachungenForm:datalistId_list"><dt class="ui-datalist-item"></dt><dd></dd><dt class="ui-datalist-item"><span id="bekanntMachungenForm:datalistId:1:datumId">28/11/2026</span>
+<br/></dt><dd><a class="ui-commandlink ui-widget" href="#" id="bekanntMachungenForm:datalistId:1:j_idt175:0:j_idt176" onclick="fireBekanntmachung0('Sat Nov 28 00:00:00 CET 2026', '900001');;PrimeFaces.ab({s:&quot;bekanntMachungenForm:datalistId:1:j_idt175:0:j_idt176&quot;,f:&quot;bekanntMachungenForm&quot;});return false;"><label class="ui-outputlabel ui-widget" id="bekanntMachungenForm:datalistId:1:j_idt175:0:j_idt177">             Cancellation announcement under the Transformation Act  <br/>           Bavaria District court Augsburg HRB 99001         <br/> Muster Beispiel GmbH – Musterstadt</label></a>
+<br/>
+<br/>
+<script>
+						
+							function fireBekanntmachung0(datum, id){
+								
+								remoteBekanntmachung([{name:'datum', value:datum}, {name:'id', value:id}]);
+							}
+						</script><a class="ui-commandlink ui-widget" href="#" id="bekanntMachungenForm:datalistId:1:j_idt175:1:j_idt176" onclick="fireBekanntmachung1('Sat Nov 28 00:00:00 CET 2026', '900002');;PrimeFaces.ab({s:&quot;bekanntMachungenForm:datalistId:1:j_idt175:1:j_idt176&quot;,f:&quot;bekanntMachungenForm&quot;});return false;"><label class="ui-outputlabel ui-widget" id="bekanntMachungenForm:datalistId:1:j_idt175:1:j_idt177">             Submission of new documents  <br/>           Bavaria District court Memmingen HRA 99002 B         <br/> Probe &amp; Co. KG – Beispielhausen (Allgäu)</label></a>
+<br/>
+<br/>
+<script>
+						
+							function fireBekanntmachung1(datum, id){
+								
+								remoteBekanntmachung([{name:'datum', value:datum}, {name:'id', value:id}]);
+							}
+						</script></dd><dt class="ui-datalist-item"></dt><dd></dd><dt class="ui-datalist-item"><span id="bekanntMachungenForm:datalistId:3:datumId">26/11/2026</span>
+<br/></dt><dd><a class="ui-commandlink ui-widget" href="#" id="bekanntMachungenForm:datalistId:3:j_idt175:0:j_idt176" onclick="fireBekanntmachung0('Thu Nov 26 00:00:00 CET 2026', '900003');;PrimeFaces.ab({s:&quot;bekanntMachungenForm:datalistId:3:j_idt175:0:j_idt176&quot;,f:&quot;bekanntMachungenForm&quot;});return false;"><label class="ui-outputlabel ui-widget" id="bekanntMachungenForm:datalistId:3:j_idt175:0:j_idt177">             Cancellation announcement  <br/>           Lower Saxony District court Musterburg VR 99003 Formerly district court (Amtsgericht) Altdorf         <br/> Verein Beispiel e.V. – Altdorf</label></a>
+<br/>
+<br/>
+<script>
+						
+							function fireBekanntmachung0(datum, id){
+								
+								remoteBekanntmachung([{name:'datum', value:datum}, {name:'id', value:id}]);
+							}
+						</script><a class="ui-commandlink ui-widget" href="#" id="bekanntMachungenForm:datalistId:3:j_idt175:1:j_idt176" onclick="fireBekanntmachung1('Thu Nov 26 00:00:00 CET 2026', '900004');;PrimeFaces.ab({s:&quot;bekanntMachungenForm:datalistId:3:j_idt175:1:j_idt176&quot;,f:&quot;bekanntMachungenForm&quot;});return false;"><label class="ui-outputlabel ui-widget" id="bekanntMachungenForm:datalistId:3:j_idt175:1:j_idt177">– Bekanntmachung gelöscht – <br/>             Other register publications  <br/>           Saxony-Anhalt District court Beispielstadt GnR 99004         <br/> Probegenossenschaft eG Musterdorf</label></a>
+<br/>
+<br/>
+<script>
+						
+							function fireBekanntmachung1(datum, id){
+								
+								remoteBekanntmachung([{name:'datum', value:datum}, {name:'id', value:id}]);
+							}
+						</script><a class="ui-commandlink ui-widget" href="#" id="bekanntMachungenForm:datalistId:3:j_idt175:2:j_idt176" onclick="fireBekanntmachung2('Thu Nov 26 00:00:00 CET 2026', '900005');;PrimeFaces.ab({s:&quot;bekanntMachungenForm:datalistId:3:j_idt175:2:j_idt176&quot;,f:&quot;bekanntMachungenForm&quot;});return false;"><label class="ui-outputlabel ui-widget" id="bekanntMachungenForm:datalistId:3:j_idt175:2:j_idt177">             Special register announcements WITHOUT relation to the electronic register  <br/>           Berlin District court Berlin (Musterbezirk)             <br/> 99 AR 1234/26 B (Altgericht: /HRA 99005 Nz             <br/> Beispiel Holding AG</label></a>
+<br/>
+<br/>
+<script>
+						
+							function fireBekanntmachung2(datum, id){
+								
+								remoteBekanntmachung([{name:'datum', value:datum}, {name:'id', value:id}]);
+							}
+						</script></dd></dl></div></div>
+<script id="bekanntMachungenForm:j_idt173" type="text/javascript">remoteBekanntmachung = function() {PrimeFaces.ab({s:"bekanntMachungenForm:j_idt173",f:"bekanntMachungenForm",p:"bekanntMachungenForm",u:"bekanntMachungenForm",pa:arguments[0]});}</script>
+</form>
+</body>
+</html>
